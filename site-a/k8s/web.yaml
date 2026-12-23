@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: docker.io/library/aegisgate-web:1
+          image: docker.io/library/sitegateway-web:1
           imagePullPolicy: IfNotPresent
           env:
             - name: DB_HOST

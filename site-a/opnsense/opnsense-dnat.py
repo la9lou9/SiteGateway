@@ -21,7 +21,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-DESCR = "AegisGate: publish VIP on WAN"
+DESCR = "SiteGateway: publish VIP on WAN"
 
 
 class Gui:

@@ -1,4 +1,4 @@
-# 🔐 AegisGate
+# 🔐 SiteGateway
 
 **A Site A infrastructure lab: OPNsense firewall, an IPsec IKEv2/ESP endpoint, a Keepalived/HAProxy VIP, a k3s application tier, Prometheus/Grafana monitoring, and a MySQL primary database.**
 
@@ -15,7 +15,7 @@
 ![Ansible](https://img.shields.io/badge/Ansible-2.14%2B-EE0000?logo=ansible&logoColor=white)
 ![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%20jammy-E95420?logo=ubuntu&logoColor=white)
 
-**AegisGate** is a Site A infrastructure lab published through an OPNsense firewall, a Keepalived virtual IP (VIP), and a pair of HAProxy servers. The web tier runs as two replicas in a single-node k3s cluster (Traefik Ingress), with a `kube-prometheus-stack` monitoring stack. MySQL remains outside the cluster on its own VM. The OPNsense firewall also hosts an IPsec IKEv2/ESP endpoint for a remote Site B peer (the peer deployment is not included in this repository).
+**SiteGateway** is a Site A infrastructure lab published through an OPNsense firewall, a Keepalived virtual IP (VIP), and a pair of HAProxy servers. The web tier runs as two replicas in a single-node k3s cluster (Traefik Ingress), with a `kube-prometheus-stack` monitoring stack. MySQL remains outside the cluster on its own VM. The OPNsense firewall also hosts an IPsec IKEv2/ESP endpoint for a remote Site B peer (the peer deployment is not included in this repository).
 
 The lab is fully virtualised on laptops with **VirtualBox, Vagrant and Ansible**, using Ubuntu 22.04 guests and an OPNsense 26.7 firewall VM.
 
@@ -48,7 +48,7 @@ The lab is fully virtualised on laptops with **VirtualBox, Vagrant and Ansible**
 
 ## 1. Project Overview
 
-AegisGate is an academic infrastructure project built around five requirements:
+SiteGateway is an academic infrastructure project built around five requirements:
 
 | Requirement | Implementation |
 |---|---|
@@ -190,7 +190,7 @@ Vagrant moves the VirtualBox NAT away from `10.0.2.0/24` because that subnet is 
 | **Apache + PHP** | Ubuntu 22.04 packages (`apache2`, `php`, `php-mysql`, `php-mbstring`) | Employee directory on the web VM (legacy/utility) | `roles/web/` |
 | **MySQL** | Ubuntu 22.04 `mysql-server` (8.0) | Relational database `appdb` | `roles/mysql/`, manual replication config |
 | **k3s** | `v1.37.3+k3s1` | Single-node Kubernetes; Traefik Ingress and ServiceLB | `roles/k3s/`, `site-a/k8s/` |
-| **AegisGate web image** | `docker.io/library/aegisgate-web:1` (manifest) | Web workload image | `roles/k3s/files/web.yaml` |
+| **SiteGateway web image** | `docker.io/library/sitegateway-web:1` (manifest) | Web workload image | `roles/k3s/files/web.yaml` |
 | **Helm** | Installed by `get-helm-3` | Deploy monitoring chart | `roles/monitoring/` |
 | **kube-prometheus-stack** | Chart `96.2.1` | Prometheus, Grafana, node-exporter, kube-state-metrics | `roles/monitoring/files/values.yaml` |
 | **Prometheus exporters** | `mysqld-exporter v0.15.1`, `haproxy-exporter v0.12.0` | MySQL and HAProxy metrics | `roles/monitoring/files/exporters.yaml` |
@@ -249,7 +249,7 @@ The GUI listens on the LAN only and is reached through an SSH tunnel via the web
 - k3s single node at `10.0.2.9` (`v1.37.3+k3s1`, installed with `--node-ip=10.0.2.9 --tls-san=10.0.2.9 --write-kubeconfig-mode=644`).
 - k3s's built-in Traefik and ServiceLB are left enabled. ServiceLB exposes Traefik on host ports 80/443 on the node, which is why HAProxy can target `10.0.2.9:80`.
 - `roles/k3s/files/web.yaml` (mirrored in `site-a/k8s/web.yaml`) defines:
-  - a **Deployment** `web` with 2 replicas, image `docker.io/library/aegisgate-web:1`, container port 80, a readiness probe `GET /`, and environment variables for DB access (`DB_HOST=10.0.2.8`, `DB_USER`, `DB_PASS`, `DB_NAME`, `SITE_ID=A`);
+  - a **Deployment** `web` with 2 replicas, image `docker.io/library/sitegateway-web:1`, container port 80, a readiness probe `GET /`, and environment variables for DB access (`DB_HOST=10.0.2.8`, `DB_USER`, `DB_PASS`, `DB_NAME`, `SITE_ID=A`);
   - a **Service** `web` exposing port 80;
   - an **Ingress** `web` using `ingressClassName: traefik` for path `/`.
 
@@ -493,14 +493,14 @@ Configure:
 
 ### 7.4 Prepare the k3s web image
 
-The k3s role imports `/tmp/aegisgate-web.tar` on the k3s VM if that file exists:
+The k3s role imports `/tmp/sitegateway-web.tar` on the k3s VM if that file exists:
 
 ```bash
 cd site-a
-vagrant upload <path-to-aegisgate-web.tar> /tmp/aegisgate-web.tar sitea-k3s
+vagrant upload <path-to-sitegateway-web.tar> /tmp/sitegateway-web.tar sitea-k3s
 ```
 
-> **Important:** the manifest references `docker.io/library/aegisgate-web:1`; the image archive must provide that tag and contain the web application under `/var/www/html`. The import step runs only if `/tmp/aegisgate-web.tar` exists when the `k3s` role runs.
+> **Important:** the manifest references `docker.io/library/sitegateway-web:1`; the image archive must provide that tag and contain the web application under `/var/www/html`. The import step runs only if `/tmp/sitegateway-web.tar` exists when the `k3s` role runs.
 
 ### 7.5 Run Ansible
 
@@ -596,7 +596,7 @@ sitea-k3s              ansible_port=2205 ...
 | `web` | Install Apache/PHP/mysqli/mbstring, MySQL client and netcat; deploy `/var/www/html/index.php`; start Apache |
 | `haproxy` | Install HAProxy; set `ip_nonlocal_bind=1`; template+validate `haproxy.cfg`; start HAProxy |
 | `keepalived` | Install Keepalived; template `keepalived.conf` with unicast peers, VRRP auth, VIP, track script; start Keepalived |
-| `k3s` | Install k3s v1.37.3+k3s1 if missing; wait for node Ready; import `/tmp/aegisgate-web.tar` if present; copy and apply `web.yaml` |
+| `k3s` | Install k3s v1.37.3+k3s1 if missing; wait for node Ready; import `/tmp/sitegateway-web.tar` if present; copy and apply `web.yaml` |
 | `monitoring` | Install Helm if missing; add `prometheus-community` repo; `helm upgrade --install monitoring ... --version 96.2.1 -f values.yaml`; apply exporters; create Grafana dashboard ConfigMaps |
 
 ### 8.3 HAProxy configuration (Site A template)
@@ -718,7 +718,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: docker.io/library/aegisgate-web:1
+          image: docker.io/library/sitegateway-web:1
           imagePullPolicy: IfNotPresent
           env:
             - name: DB_HOST
@@ -1113,7 +1113,7 @@ Documented lab result (`site-a/opnsense/FIREWALL-RULES.md`): tunnel `ESTABLISHED
 | Tunnel up, ping blocked | No rule on `enc0`, or WAN rules missing | Add pass on IPsec interface; ensure WAN UDP 500/4500/ESP from peer |
 | Tunnel never establishes on campus Wi-Fi | Wi-Fi isolates clients / blocks peer traffic | Use a private LAN or phone hotspot; test with `hotspot-test.sh` |
 | Tunnel drops after WAN change | Static WAN/peer rules stale | Update WAN via `set-ips.py` and IPsec/remote/firewall source addresses |
-| k3s pod `ImagePullBackOff` | Image not imported or tag mismatch | Verify `/tmp/aegisgate-web.tar` exists before role run; list containerd images with `sudo k3s ctr -n k8s.io images ls` and look for `aegisgate`; manifest expects `docker.io/library/aegisgate-web:1` |
+| k3s pod `ImagePullBackOff` | Image not imported or tag mismatch | Verify `/tmp/sitegateway-web.tar` exists before role run; list containerd images with `sudo k3s ctr -n k8s.io images ls` and look for `aegisgate`; manifest expects `docker.io/library/sitegateway-web:1` |
 | k3s node `NotReady` | Service down / VM resources | `systemctl status k3s`, `journalctl -u k3s`, check disk/RAM; restart `k3s` |
 | Public web 503 after k3s cutover | HAProxy health check failing / Traefik or pods down | Check `curl http://10.0.2.9/`, `kubectl -n kube-system get pods`, ingress/service, HAProxy stats |
 | Grafana pod not ready / 2/3 | Dashboard sidecar indexing / memory limits after Helm upgrade | Check pod events/logs; raise Grafana limits or disable dashboard sidecar and re-import dashboards |
@@ -1129,7 +1129,7 @@ Documented lab result (`site-a/opnsense/FIREWALL-RULES.md`): tunnel `ESTABLISHED
 
 | Limitation | Detail | Suggested improvement |
 |---|---|---|
-| **k3s image packaging is not included** | Manifest expects `docker.io/library/aegisgate-web:1`; the repository contains no application image build or image archive | Add a reproducible Dockerfile/build script that bundles the PHP app and tag it `aegisgate-web:1` |
+| **k3s image packaging is not included** | Manifest expects `docker.io/library/sitegateway-web:1`; the repository contains no application image build or image archive | Add a reproducible Dockerfile/build script that bundles the PHP app and tag it `sitegateway-web:1` |
 | **Single-node k3s** | No HA control plane, no second worker; `local-path` storage is node-bound | Add a second worker / three-server embedded-etcd cluster; use network storage |
 | **Monitoring partially verified** | Grafana was 2/3 ready after a Helm upgrade; no Alertmanager/rules; Prometheus retention 6h | Fix resources/sidecar, add alert rules and Alertmanager, tune retention/storage |
 | **Offline install not included** | Roles fetch k3s/Helm/chart from the Internet; airgap assets are not versioned | Add airgap install tasks and a local chart repo/mirrored images |
@@ -1147,7 +1147,7 @@ Documented lab result (`site-a/opnsense/FIREWALL-RULES.md`): tunnel `ESTABLISHED
 
 ### Proposed roadmap
 
-1. Add a reproducible `aegisgate-web:1` container image build.
+1. Add a reproducible `sitegateway-web:1` container image build.
 2. Externalize credentials and remove placeholders from tracked files.
 3. Add backup/restore automation with binlog shipping and a periodic restore test.
 4. Make OPNsense configuration reproducible (API automation) and align legacy addresses/scripts.
@@ -1183,7 +1183,7 @@ Existing diagrams: `docs/architecture_en.gif`, `docs/architecture_fr.gif` (pre-k
 
 ## 17. Credits
 
-Academic project — **AegisGate: Site A secure infrastructure lab with OPNsense, IPsec, HAProxy/Keepalived, k3s and MySQL**.
+Academic project — **SiteGateway: Site A secure infrastructure lab with OPNsense, IPsec, HAProxy/Keepalived, k3s and MySQL**.
 
 - **Course:** Infrastructure IT — Faculté des Sciences de Sfax, 2026–2027
 
