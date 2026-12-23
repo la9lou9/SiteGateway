@@ -3,6 +3,12 @@
   ansible.builtin.apt:
     name: [apache2, php, libapache2-mod-php, php-mysql, php-mbstring]
     state: present
+
+# Used by acceptance test 3 (mysql -h ...) and test 4 (nc -zv ...).
+- name: Install the MySQL client and netcat for the acceptance tests
+  ansible.builtin.apt:
+    name: [mysql-client-core-8.0, netcat-openbsd]
+    state: present
   notify: Restart apache
 
 - name: Remove the default Apache page

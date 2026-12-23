@@ -5,7 +5,32 @@
 *.retry
 *.log
 
+# Python bytecode (opnsense helper scripts)
+__pycache__/
+*.pyc
+
 # OS and editor files
 .DS_Store
 .idea/
 .vscode/
+
+# Lab PSK (never commit)
+.psk
+
+# Offline installers and container images (large binaries, not source)
+offline/
+
+# Private/working material kept outside the published repository
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+site-b/
+LOCAL.md
+PARTIE-*.md
+report/
+docs/plan-migration-k3s.md
+docs/fiche-soutenance.*
+docs/quiz-soutenance.*
+docs/scenarios.*

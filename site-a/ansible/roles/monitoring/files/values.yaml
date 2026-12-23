@@ -1,0 +1,34 @@
+alertmanager:
+  enabled: false
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090
+  prometheusSpec:
+    retention: 6h
+    resources:
+      requests:
+        memory: 256Mi
+      limits:
+        memory: 768Mi
+
+grafana:
+  adminPassword: CHANGE_ME_GRAFANA_PASSWORD
+  service:
+    type: NodePort
+    nodePort: 30300
+  resources:
+    requests:
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false

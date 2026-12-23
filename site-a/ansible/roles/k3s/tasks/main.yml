@@ -1,0 +1,45 @@
+---
+- name: Check if k3s is installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s
+  register: k3s_bin
+
+- name: Install k3s
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -sfL https://get.k3s.io | \
+      INSTALL_K3S_VERSION="{{ k3s_version }}" \
+      INSTALL_K3S_EXEC="--node-ip={{ k3s_node_ip }} --tls-san={{ k3s_node_ip }} --write-kubeconfig-mode=644" \
+      sh -
+  args:
+    executable: /bin/bash
+  when: not k3s_bin.stat.exists
+
+- name: Wait for the node to be Ready
+  ansible.builtin.shell: |
+    k3s kubectl get nodes -o jsonpath='{range .items[*]}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' | grep -q True
+  register: k3s_ready
+  until: k3s_ready.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+
+- name: Check for the web image archive
+  ansible.builtin.stat:
+    path: /tmp/hagate-web.tar
+  register: web_tar
+
+- name: Import the web image
+  ansible.builtin.command: k3s ctr -n k8s.io images import /tmp/hagate-web.tar
+  when: web_tar.stat.exists
+  changed_when: true
+
+- name: Copy the web manifests
+  ansible.builtin.copy:
+    src: web.yaml
+    dest: /tmp/web.yaml
+    mode: "0644"
+
+- name: Apply the web manifests
+  ansible.builtin.command: k3s kubectl apply -f /tmp/web.yaml
+  changed_when: true

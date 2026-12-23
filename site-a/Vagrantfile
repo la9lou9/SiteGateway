@@ -9,14 +9,23 @@ NODES = [
   ["#{name}-mysql",          cfg["db_ip"]],
   ["#{name}-web",            cfg["web_ip"]],
   ["#{name}-haproxy-backup", cfg["ha_backup_ip"]],
-  ["#{name}-haproxy-master", cfg["ha_master_ip"]]   # la dernière lance Ansible
+  ["#{name}-haproxy-master", cfg["ha_master_ip"]],  # la dernière lance Ansible
+  ["#{name}-k3s",            "10.0.2.9"]
 ]
-LAST = NODES.last[0]
+LAST = "#{name}-haproxy-master"
+
+# RAM per role: 4 VMs + OPNsense must fit on a 16 GB laptop.
+# Override with VM_MEMORY=... to give every VM the same amount.
+MEMORY = { "mysql" => 1024, "web" => 768, "haproxy" => 512, "k3s" => 3072 }
 
 Vagrant.configure("2") do |config|
   # BLOC 3 : réglages communs
   config.vm.box = "ubuntu/jammy64"      # Ubuntu 22.04
   config.vm.box_check_update = false
+  config.vm.boot_timeout = 600
+
+  # The jammy64 box ships old Guest Additions: do not try to mount /vagrant.
+  config.vm.synced_folder ".", "/vagrant", disabled: true
 
   # BLOC 4 : la même recette pour chaque VM
   NODES.each_with_index do |(vm_name, ip), i|
@@ -31,10 +40,15 @@ Vagrant.configure("2") do |config|
                       virtualbox__intnet: cfg["lan_net"]
 
       node.vm.provider "virtualbox" do |vb|
+        role = vm_name.include?("haproxy") ? "haproxy" : vm_name.split("-").last
         vb.name   = vm_name
-        vb.memory = 1024
-        vb.cpus   = 1
+        vb.memory = (ENV["VM_MEMORY"] || MEMORY[role] || 1024).to_i
+        vb.cpus   = (role == "k3s" ? 2 : 1)
         vb.customize ["modifyvm", :id, "--natnet1", "192.168.250.0/24"]
+        # VirtualBox 7.0.16 + this Ubuntu kernel freezes early in boot with KVM paravirt.
+        vb.customize ["modifyvm", :id, "--paravirtprovider", "none"]
+        vb.customize ["modifyvm", :id, "--nictype1", "82540EM"]
+        vb.customize ["modifyvm", :id, "--nictype2", "82540EM"]
         vb.customize ["modifyvm", :id, "--nicpromisc2", "allow-all"]
       end
 

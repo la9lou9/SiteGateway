@@ -1,19 +1,18 @@
-# 🔐 HAGate
+# 🔐 Hagate
 
-**Deux sites d'entreprise reliés par un tunnel IPsec chiffré, chacun publiant une application web hautement disponible derrière un pare-feu OPNsense.**
+**Site A d'un projet d'infrastructure : application web hautement disponible derrière un pare-feu OPNsense, avec tunnel IPsec IKEv2/ESP vers un pair distant.**
 
 ![OPNsense](https://img.shields.io/badge/OPNsense-26.7-D94F00?logo=opnsense&logoColor=white) ![IPsec](https://img.shields.io/badge/IPsec-IKEv2%20%2F%20ESP-7C3AED) ![HAProxy](https://img.shields.io/badge/HAProxy-reverse%20proxy-106DA9) ![Keepalived](https://img.shields.io/badge/Keepalived-VRRP-D97706) ![Vagrant](https://img.shields.io/badge/Vagrant-2.4-1868F2?logo=vagrant&logoColor=white) ![Ansible](https://img.shields.io/badge/Ansible-2.14%2B-EE0000?logo=ansible&logoColor=white)
 
-Au départ : deux sites, chacun avec un pare-feu OPNsense et quatre VM Ubuntu. À l'arrivée : un **site web public derrière une IP virtuelle Keepalived**, une **politique de pare-feu au strict nécessaire**, et un **tunnel IKEv2/ESP** qui permet aux deux LAN de communiquer sans NAT. Tout tourne sur un portable avec VirtualBox, Vagrant et Ansible.
+Un **site web public derrière une IP virtuelle Keepalived**, une **politique de pare-feu au strict nécessaire**, et un **tunnel IKEv2/ESP** vers un pair distant. Tout tourne sur un portable avec VirtualBox, Vagrant et Ansible.
 
 [English](README.md) · **Français**
 
-| Site | Étudiant | LAN | Dossier |
-|---|---|---|---|
-| A | Contributor | `10.0.2.0/24` | [`site-a/`](site-a/) |
-| B | Contributor | `10.15.15.0/24` | [`site-b/`](site-b/) |
+| Site | LAN | Dossier |
+|---|---|---|
+| A | `10.0.2.0/24` | [`site-a/`](site-a/) |
 
-**État :** les sites A et B sont construits et testés (parties 1 à 5). Le tunnel IPsec (partie 6) se configure en binôme.
+**État :** le site A est construit et testé ; l'implémentation k3s et la supervision se trouvent dans `site-a/`.
 
 ## Sommaire
 
@@ -35,7 +34,7 @@ Au départ : deux sites, chacun avec un pare-feu OPNsense et quatre VM Ubuntu. �
 ## 1. Architecture
 
 <p align="center">
-  <img src="docs/architecture_fr.gif" alt="Architecture HAGate" width="720">
+  <img src="docs/architecture_fr.gif" alt="Architecture Hagate" width="720">
 </p>
 
 L'animation se déroule en quatre parties :
@@ -50,47 +49,48 @@ L'animation se déroule en quatre parties :
 
 ### Plan d'adressage
 
-| Machine | Rôle | Site A | Site B |
-|---|---|---|---|
-| OPNsense WAN (`em0`) | NAT, redirection de ports, extrémité IPsec | `192.168.1.11` (fixe) | `192.168.1.50` (fixe) |
-| OPNsense LAN (`em1`) | Passerelle par défaut des VM | `10.0.2.1` | `10.15.15.1` |
-| VIP | Portée par le HAProxy actif | `10.0.2.100` | `10.15.15.100` |
-| `haproxy-master` | Keepalived MASTER | `10.0.2.5` (prio 110) | `10.15.15.10` (prio 150) |
-| `haproxy-backup` | Keepalived BACKUP | `10.0.2.6` (prio 100) | `10.15.15.11` (prio 100) |
-| `web` | Apache + PHP | `10.0.2.7` | `10.15.15.7` |
-| `mysql` | Base `appdb`, utilisateur `app` | `10.0.2.8` | `10.15.15.8` |
-| VRRP | `virtual_router_id` / poids du suivi | `51` / `-20` | `52` / `-60` |
+| Machine | Rôle | Site A |
+|---|---|---|
+| OPNsense WAN (`em0`) | NAT, redirection de ports, extrémité IPsec | `192.168.1.12` (fixe) |
+| OPNsense LAN (`em1`) | Passerelle par défaut des VM | `10.0.2.1` |
+| VIP | Portée par le HAProxy actif | `10.0.2.100` |
+| `haproxy-master` | Keepalived MASTER | `10.0.2.5` (prio 110) |
+| `haproxy-backup` | Keepalived BACKUP | `10.0.2.6` (prio 100) |
+| `web` | Apache + PHP | `10.0.2.7` |
+| `mysql` | Base `appdb`, utilisateur `app` | `10.0.2.8` |
+| `k3s` | Cluster k3s (Traefik, pods web) | `10.0.2.9` |
+| VRRP | `virtual_router_id` / poids du suivi | `51` / `-20` |
 
-Chaque VM a deux cartes : `enp0s3` (NAT VirtualBox, déplacé en `192.168.250.0/24`, utilisé seulement par Vagrant pour SSH) et `enp0s8` (réseau interne `siteA-lan` / `siteB-lan`, le LAN du projet).
+Chaque VM a deux cartes : `enp0s3` (NAT VirtualBox, déplacé en `192.168.250.0/24`, utilisé seulement par Vagrant pour SSH) et `enp0s8` (réseau interne `siteA-lan`, le LAN du projet).
 
 ---
 
 ## 2. Organisation du dépôt
 
 ```
-HAGate/
+Hagate/
 ├── README.md / README.fr.md     ce guide (EN / FR)
 ├── docs/                        architecture animée (architecture_en.gif / _fr.gif)
-├── report/                      le rapport (rapport.pdf)
-├── site-a/                      Site A : Vagrantfile + Ansible
-│   ├── Vagrantfile              4 VM, carte NAT sortie de 10.0.2.0/24
-│   ├── configs/                 livrables : keepalived.conf, haproxy.cfg
-│   └── ansible/
-│       ├── group_vars/all.yml   le seul fichier qui change entre les sites
-│       ├── network.yml          route par défaut via OPNsense
-│       ├── site.yml             rôles : mysql, web, haproxy, keepalived
-│       └── roles/
-└── site-b/                      Site B : mêmes rôles, valeurs du site B (voir site-b/README.md)
+└── site-a/                      Site A : Vagrantfile + Ansible + k3s
+    ├── Vagrantfile              5 VM, carte NAT sortie de 10.0.2.0/24
+    ├── configs/                 livrables : keepalived.conf, haproxy.cfg
+    ├── k8s/                     manifests web et exporters
+    ├── opnsense/                scripts VM/console/DNAT + règles pare-feu
+    ├── scripts/                 preflight, validate, hotspot
+    └── ansible/
+        ├── group_vars/all.yml   valeurs du site (IPs, VIP, placeholders)
+        ├── network.yml          route par défaut via OPNsense
+        ├── site.yml             rôles : mysql, web, haproxy, keepalived, k3s, monitoring
+        └── roles/
 ```
 
 ---
 
 ## 3. Prérequis
 
-VirtualBox 7.x, Vagrant 2.4+, Ansible 2.14+, ISO OPNsense `dvd` amd64 (26.7).
+VirtualBox 7.x, Vagrant 2.4+, Ansible 2.14+, image OPNsense 26.7 (`site-a/opnsense/create-vm.sh`).
 
 ```bash
-ansible-galaxy collection install community.mysql
 vagrant --version && VBoxManage --version && ansible --version
 ```
 
@@ -98,14 +98,14 @@ vagrant --version && VBoxManage --version && ansible --version
 
 ## 4. Créer les VM
 
-Depuis `site-a/` (site B : voir [`site-b/README.md`](site-b/README.md)) :
+Depuis `site-a/` :
 
 ```bash
 vagrant validate
 vagrant up --no-provision
 vagrant status
 
-for vm in sitea-mysql sitea-web sitea-haproxy-backup sitea-haproxy-master; do
+for vm in sitea-mysql sitea-web sitea-haproxy-backup sitea-haproxy-master sitea-k3s; do
   echo "== $vm"; vagrant ssh $vm -c "ip -br a"
 done
 vagrant ssh sitea-web -c "ping -c2 10.0.2.8"
@@ -159,7 +159,7 @@ ansible-playbook ansible/site.yml --tags mysql     # un seul rôle
 | Relancer `network.yml` après `vagrant reload` | la route NAT de Vagrant revient |
 | HAProxy avant Keepalived | le script de santé de Keepalived surveille HAProxy |
 | Le fichier MySQL s'appelle `zz-lan.cnf` | il doit être lu après le `mysqld.cnf` d'Ubuntu |
-| priorité + poids < priorité du BACKUP | sinon un HAProxy arrêté garde la VIP (A : 110-20, B : 150-60) |
+| priorité + poids < priorité du BACKUP | sinon un HAProxy arrêté garde la VIP (110-20) |
 | Même `vrid` et même `vrrp_pass` sur les deux nœuds | sinon les deux nœuds prennent la VIP |
 
 Vérifications :
@@ -211,9 +211,9 @@ vagrant ssh sitea-haproxy-master -c "sudo systemctl start haproxy"
 Le NAT est appliqué avant le filtrage : la règle d'autorisation du WAN doit viser la VIP (`10.0.2.100:80`), pas l'adresse WAN.
 
 ```bash
-curl -I -m 5 http://192.168.1.11                         # 200 OK
-nc -zv -w3 192.168.1.11 3306                             # doit expirer (isolation)
-while true; do curl -s -o /dev/null -m 2 -w "%{http_code}\n" http://192.168.1.11; sleep 1; done
+curl -I -m 5 http://192.168.1.12                         # 200 OK
+nc -zv -w3 192.168.1.12 3306                             # doit expirer (isolation)
+while true; do curl -s -o /dev/null -m 2 -w "%{http_code}\n" http://192.168.1.12; sleep 1; done
 ```
 
 Sauvegarder **System → Configuration → Backups → Download** (ne pas le committer : il contient les hachages de mots de passe et la PSK).
@@ -229,7 +229,7 @@ Remplir ce tableau ensemble, puis configurer **VPN → IPsec → Connections** s
 | 1 | Version IKE / authentification | IKEv2 / PSK | IKEv2 / PSK |
 | 1 | Propositions | `aes256-sha256-modp2048` | identique |
 | 1 | Durée de vie / DPD | 28800 s / 30 s | identique |
-| 1 | Adresse locale / distante | `192.168.1.11` / WAN B | WAN B / `192.168.1.11` |
+| 1 | Adresse locale / distante | `192.168.1.12` / WAN B | WAN B / `192.168.1.12` |
 | 2 | Réseau local / distant | `10.0.2.0/24` / `10.15.15.0/24` | `10.15.15.0/24` / `10.0.2.0/24` |
 | 2 | Proposition ESP / PFS | `aes256gcm16-modp2048` / groupe 14 | identique |
 | 2 | Durée de vie | 3600 s | identique |
@@ -238,7 +238,7 @@ Règles de pare-feu :
 - **WAN** : autoriser UDP 500, UDP 4500 et ESP depuis l'adresse WAN du pair uniquement.
 - **IPsec** : autoriser ICMP et TCP 80/443 du LAN distant vers le LAN local.
 
-La PSK est convenue entre les deux étudiants et n'est pas stockée dans ce dépôt. Les deux WAN doivent pouvoir se joindre.
+La PSK est convenue avec le pair et n'est pas stockée dans ce dépôt. Les deux WAN doivent pouvoir se joindre.
 
 ---
 

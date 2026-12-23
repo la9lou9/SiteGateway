@@ -1,0 +1,4 @@
+---
+monitoring_namespace: monitoring
+monitoring_chart_version: "96.2.1"
+grafana_admin_password: "CHANGE_ME_GRAFANA_PASSWORD"

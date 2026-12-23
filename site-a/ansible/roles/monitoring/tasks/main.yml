@@ -1,0 +1,88 @@
+---
+- name: Check if helm is installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/helm
+  register: helm_bin
+
+- name: Install helm
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  args:
+    executable: /bin/bash
+  when: not helm_bin.stat.exists
+
+- name: Add the Prometheus community Helm repository
+  ansible.builtin.command: >-
+    helm repo add prometheus-community
+    https://prometheus-community.github.io/helm-charts
+  register: repo_add
+  changed_when: "'has been added' in repo_add.stdout"
+  failed_when: >-
+    repo_add.rc != 0 and
+    'already exists' not in (repo_add.stderr | default(''))
+
+- name: Update Helm repositories
+  ansible.builtin.command: helm repo update
+  changed_when: false
+
+- name: Copy the monitoring values
+  ansible.builtin.copy:
+    src: values.yaml
+    dest: /tmp/monitoring-values.yaml
+    mode: "0644"
+
+- name: Install or upgrade kube-prometheus-stack
+  ansible.builtin.command: >-
+    helm upgrade --install monitoring
+    prometheus-community/kube-prometheus-stack
+    --namespace {{ monitoring_namespace }}
+    --create-namespace
+    --version {{ monitoring_chart_version }}
+    -f /tmp/monitoring-values.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: helm_release
+  changed_when: >-
+    'has been upgraded' in helm_release.stdout or
+    'has been installed' in helm_release.stdout
+
+- name: Copy the exporters manifest
+  ansible.builtin.copy:
+    src: exporters.yaml
+    dest: /tmp/exporters.yaml
+    mode: "0644"
+
+- name: Apply the exporters
+  ansible.builtin.command: kubectl apply -f /tmp/exporters.yaml
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: true
+
+- name: Copy the Grafana dashboards
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/tmp/{{ item }}"
+    mode: "0644"
+  loop:
+    - mysql-dashboard.json
+    - haproxy-dashboard.json
+
+- name: Create or update the Grafana dashboard ConfigMaps
+  ansible.builtin.shell: |
+    set -o pipefail
+    kubectl create configmap grafana-dashboard-mysql -n {{ monitoring_namespace }} \
+      --from-file=mysql.json=/tmp/mysql-dashboard.json \
+      --dry-run=client -o yaml | kubectl apply -f -
+    kubectl label configmap grafana-dashboard-mysql -n {{ monitoring_namespace }} \
+      grafana_dashboard=1 --overwrite
+    kubectl create configmap grafana-dashboard-haproxy -n {{ monitoring_namespace }} \
+      --from-file=haproxy.json=/tmp/haproxy-dashboard.json \
+      --dry-run=client -o yaml | kubectl apply -f -
+    kubectl label configmap grafana-dashboard-haproxy -n {{ monitoring_namespace }} \
+      grafana_dashboard=1 --overwrite
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false

@@ -1,0 +1,171 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysqld-exporter
+  namespace: monitoring
+  labels:
+    app: mysqld-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysqld-exporter
+  template:
+    metadata:
+      labels:
+        app: mysqld-exporter
+    spec:
+      containers:
+        - name: exporter
+          image: prom/mysqld-exporter:v0.15.1
+          args:
+            - --mysqld.address=10.0.2.8:3306
+            - --mysqld.username=exporter
+          env:
+            - name: MYSQLD_EXPORTER_PASSWORD
+              value: "CHANGE_ME_EXPORTER_PASSWORD"
+          ports:
+            - name: metrics
+              containerPort: 9104
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysqld-exporter
+  namespace: monitoring
+  labels:
+    app: mysqld-exporter
+spec:
+  selector:
+    app: mysqld-exporter
+  ports:
+    - name: metrics
+      port: 9104
+      targetPort: 9104
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: mysqld-exporter
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: mysqld-exporter
+  endpoints:
+    - port: metrics
+      interval: 30s
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: haproxy-exporter-master
+  namespace: monitoring
+  labels:
+    app: haproxy-exporter-master
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: haproxy-exporter-master
+  template:
+    metadata:
+      labels:
+        app: haproxy-exporter-master
+    spec:
+      containers:
+        - name: exporter
+          image: prom/haproxy-exporter:v0.12.0
+          args:
+            - --haproxy.scrape-uri=http://10.0.2.5:8404/stats;csv
+          ports:
+            - name: metrics
+              containerPort: 9101
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: haproxy-exporter-master
+  namespace: monitoring
+  labels:
+    app: haproxy-exporter-master
+spec:
+  selector:
+    app: haproxy-exporter-master
+  ports:
+    - name: metrics
+      port: 9101
+      targetPort: 9101
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: haproxy-exporter-master
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: haproxy-exporter-master
+  endpoints:
+    - port: metrics
+      interval: 30s
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: haproxy-exporter-backup
+  namespace: monitoring
+  labels:
+    app: haproxy-exporter-backup
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: haproxy-exporter-backup
+  template:
+    metadata:
+      labels:
+        app: haproxy-exporter-backup
+    spec:
+      containers:
+        - name: exporter
+          image: prom/haproxy-exporter:v0.12.0
+          args:
+            - --haproxy.scrape-uri=http://10.0.2.6:8404/stats;csv
+          ports:
+            - name: metrics
+              containerPort: 9101
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: haproxy-exporter-backup
+  namespace: monitoring
+  labels:
+    app: haproxy-exporter-backup
+spec:
+  selector:
+    app: haproxy-exporter-backup
+  ports:
+    - name: metrics
+      port: 9101
+      targetPort: 9101
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: haproxy-exporter-backup
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: haproxy-exporter-backup
+  endpoints:
+    - port: metrics
+      interval: 30s

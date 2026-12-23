@@ -22,3 +22,12 @@
       tags: [haproxy]
     - role: keepalived
       tags: [keepalived]
+
+- name: Kubernetes and monitoring
+  hosts: k3s
+  become: true
+  roles:
+    - role: k3s
+      tags: [k3s]
+    - role: monitoring
+      tags: [monitoring]
