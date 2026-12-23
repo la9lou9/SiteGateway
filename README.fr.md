@@ -1,4 +1,4 @@
-# 🔐 Hagate
+# 🔐 AegisGate
 
 **Site A d'un projet d'infrastructure : application web hautement disponible derrière un pare-feu OPNsense, avec tunnel IPsec IKEv2/ESP vers un pair distant.**
 
@@ -34,7 +34,7 @@ Un **site web public derrière une IP virtuelle Keepalived**, une **politique de
 ## 1. Architecture
 
 <p align="center">
-  <img src="docs/architecture_fr.gif" alt="Architecture Hagate" width="720">
+  <img src="docs/architecture_fr.gif" alt="Architecture AegisGate" width="720">
 </p>
 
 L'animation se déroule en quatre parties :
@@ -68,7 +68,7 @@ Chaque VM a deux cartes : `enp0s3` (NAT VirtualBox, déplacé en `192.168.250.0/
 ## 2. Organisation du dépôt
 
 ```
-Hagate/
+AegisGate/
 ├── README.md / README.fr.md     ce guide (EN / FR)
 ├── docs/                        architecture animée (architecture_en.gif / _fr.gif)
 └── site-a/                      Site A : Vagrantfile + Ansible + k3s

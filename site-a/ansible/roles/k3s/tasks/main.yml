@@ -26,11 +26,11 @@
 
 - name: Check for the web image archive
   ansible.builtin.stat:
-    path: /tmp/hagate-web.tar
+    path: /tmp/aegisgate-web.tar
   register: web_tar
 
 - name: Import the web image
-  ansible.builtin.command: k3s ctr -n k8s.io images import /tmp/hagate-web.tar
+  ansible.builtin.command: k3s ctr -n k8s.io images import /tmp/aegisgate-web.tar
   when: web_tar.stat.exists
   changed_when: true
 

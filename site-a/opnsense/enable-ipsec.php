@@ -15,5 +15,5 @@ if (!is_array($config['ipsec'])) {
     $config['ipsec'] = [];
 }
 $config['ipsec']['enable'] = '1';
-write_config('HAGate: enable IPsec');
+write_config('AegisGate: enable IPsec');
 echo "ipsec.enable=1\n";
