@@ -1113,7 +1113,7 @@ Documented lab result (`site-a/opnsense/FIREWALL-RULES.md`): tunnel `ESTABLISHED
 | Tunnel up, ping blocked | No rule on `enc0`, or WAN rules missing | Add pass on IPsec interface; ensure WAN UDP 500/4500/ESP from peer |
 | Tunnel never establishes on campus Wi-Fi | Wi-Fi isolates clients / blocks peer traffic | Use a private LAN or phone hotspot; test with `hotspot-test.sh` |
 | Tunnel drops after WAN change | Static WAN/peer rules stale | Update WAN via `set-ips.py` and IPsec/remote/firewall source addresses |
-| k3s pod `ImagePullBackOff` | Image not imported or tag mismatch | Verify `/tmp/sitegateway-web.tar` exists before role run; list containerd images with `sudo k3s ctr -n k8s.io images ls` and look for `aegisgate`; manifest expects `docker.io/library/sitegateway-web:1` |
+| k3s pod `ImagePullBackOff` | Image not imported or tag mismatch | Verify `/tmp/sitegateway-web.tar` exists before role run; list containerd images with `sudo k3s ctr -n k8s.io images ls` and look for `sitegateway`; manifest expects `docker.io/library/sitegateway-web:1` |
 | k3s node `NotReady` | Service down / VM resources | `systemctl status k3s`, `journalctl -u k3s`, check disk/RAM; restart `k3s` |
 | Public web 503 after k3s cutover | HAProxy health check failing / Traefik or pods down | Check `curl http://10.0.2.9/`, `kubectl -n kube-system get pods`, ingress/service, HAProxy stats |
 | Grafana pod not ready / 2/3 | Dashboard sidecar indexing / memory limits after Helm upgrade | Check pod events/logs; raise Grafana limits or disable dashboard sidecar and re-import dashboards |
